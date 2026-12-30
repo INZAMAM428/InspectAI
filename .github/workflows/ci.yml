@@ -1,0 +1,28 @@
+name: InspectAI checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt playwright
+      - run: python -m unittest -v
+      - run: python evaluate.py
+      - run: python -m playwright install --with-deps chromium
+      - name: Exercise sample inspection, model training and exports
+        run: |
+          python app.py &
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/model
+          python browser_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dashboard
+          path: dashboard.png
