@@ -1,0 +1,17 @@
+{
+  "dataset": "Synthetic washers, seed 0-47 and 100-195",
+  "train": 32,
+  "calibration": 16,
+  "test": 96,
+  "defects": 48,
+  "threshold": 2.277400522715639,
+  "image_auroc": 0.9848090277777778,
+  "average_precision": 0.9847575287201051,
+  "autoencoder_auroc": 0.8893229166666666,
+  "mean_residual_auroc": 0.6137152777777777,
+  "true_positive": 48,
+  "false_positive": 8,
+  "true_negative": 40,
+  "false_negative": 0,
+  "patch_auroc": 0.9963348497761846
+}

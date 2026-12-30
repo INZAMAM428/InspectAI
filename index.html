@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InspectAI · Visual inspection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111419;color:#edf0f4;font:14px system-ui,sans-serif;--line:#30353d;--mint:#a3efc0;--muted:#a3acb8}
+header,nav,.row,.actions,.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{padding:20px 5%;border-bottom:1px solid var(--line);justify-content:space-between}
+.logo{font-size:21px;font-weight:700;letter-spacing:-.8px}.logo i{color:var(--mint);font-style:normal}.mark{display:inline-block;border:3px solid var(--mint);border-radius:6px;width:21px;height:21px;vertical-align:-3px;margin-right:10px;transform:rotate(45deg);box-shadow:inset 0 0 0 4px #111419;background:var(--mint)}
+main{max-width:1370px;margin:32px auto;padding:0 5%}h1{margin:0;font-size:30px;letter-spacing:-1px}h2{font-size:16px;margin:0}p,small,.muted{color:var(--muted);line-height:1.6}button,.pick,select{color:inherit;font:inherit;border:1px solid #414853;background:#232830;border-radius:8px;padding:10px 15px;cursor:pointer}button:hover,.pick:hover{border-color:#a3efc0}.primary{color:#133322;background:var(--mint);font-weight:650;border-color:transparent}button:disabled{opacity:.5;cursor:wait}
+.top{justify-content:space-between}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0 16px}.stats div,.panel,dialog{border:1px solid var(--line);background:#1a1e24;border-radius:14px;padding:18px}.stats b{display:block;font-size:26px;margin-top:5px;font-variant-numeric:tabular-nums}
+.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:16px}.panel{min-width:0}.images{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}
+figure{margin:0;min-width:0}figcaption{font-size:12px;margin-bottom:8px;color:var(--muted)}img{display:block;width:100%;border-radius:8px;aspect-ratio:1;object-fit:cover}#list{max-height:405px;overflow:auto;margin-top:15px}.item{display:flex;align-items:center;text-align:left;width:100%;gap:10px;padding:10px;background:transparent;border:1px solid transparent;border-bottom-color:var(--line)}.item img{width:42px}.item span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}.item.active{border-color:#73bd97;background:#21332d}.ok{color:var(--mint)}.warn{color:#ffba79}.item b{font-size:12px}#name{overflow-wrap:anywhere}input{accent-color:var(--mint)}input[type=range]{width:100%;margin:14px 0}.settings{margin-top:16px}.settings .row{justify-content:space-between}dialog{color:inherit;width:min(450px,94vw)}dialog::backdrop{background:#000a}#status{margin:14px 0;min-height:20px}footer{margin:20px 0;color:var(--muted);font-size:12px}a{color:var(--mint)}.tag{border:1px solid #375446;border-radius:20px;padding:5px 10px;color:var(--mint);font-size:12px}#filter{padding:6px 9px;font-size:12px}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.panel{padding:14px}header{gap:18px}main{margin-top:20px}.images{gap:8px}h1{font-size:25px}.actions{gap:7px}button{padding:9px 11px}}
+</style></head><body>
+<header><div class="logo"><span class="mark"></span>Inspect<i>AI</i></div><nav><span class="tag">Local session</span><button id="examples">Load sample batch</button><button id="metrics">Benchmark</button></nav></header>
+<main><div class="top"><div><h1>Visual inspection</h1><small id="model"></small></div>
+<div class="actions"><button id="train">Train model</button><button class="primary" id="choose">Inspect images</button><input hidden multiple type="file" id="files" accept="image/png,image/jpeg,image/webp,image/bmp"></div></div>
+<div id="status" role="status"></div>
+<div class="stats"><div><small>Inspected</small><b id="total">0</b></div><div><small>Within limit</small><b class="ok" id="ok">0</b></div><div><small>Needs review</small><b class="warn" id="bad">0</b></div><div><small>Score limit</small><b id="limit">—</b></div></div>
+<div class="layout"><section class="panel"><div class="top"><h2 id="name">Select an image</h2><strong id="verdict"></strong></div>
+<div class="images" id="views"><figure><figcaption>Original · 256 × 256</figcaption><img id="raw" alt="Normalized part"></figure><figure><figcaption>Anomaly heatmap</figcaption><img id="heat" alt="Highlighted unusual regions"></figure></div>
+<div class="top"><div id="score"></div><button id="save">Save heatmap</button></div>
+<p>Orange and red indicate higher deviations from the reference parts. The score measures deviation, not defect probability.</p></section>
+<div><section class="panel"><div class="top"><h2>Batch results</h2><select id="filter" aria-label="Filter results"><option value="all">All images</option><option value="review">Needs review</option><option value="pass">Within limit</option></select></div><div id="list"></div></section>
+<section class="panel settings"><div class="row"><h2>Threshold multiplier</h2><output id="mult">1.00×</output></div><input aria-label="Threshold multiplier" type="range" id="factor" min="0.5" max="2" step="0.05" value="1"><div class="top"><small>Lower flags more parts</small><button id="apply">Apply</button></div></section></div></div>
+<footer class="top"><span>Review flagged parts manually. Models assume consistent lighting and alignment.</span><div class="actions"><button id="csv">Export CSV</button><button id="json">Export JSON</button></div></footer>
+</main>
+<dialog id="modal"><h2 id="heading"></h2><p id="body" style="white-space:pre-line"></p><div class="top"><button id="close">Close</button><button id="pick" class="primary">Choose good images</button></div></dialog>
+<script>
+const $=id=>document.getElementById(id);
+let model, results=[], index=0, uploads=[], training=false, factor=1, sampleMode=true;
+async function api(url,options){
+ const response=await fetch(url,options), obj=await response.json();
+ if(!response.ok) throw Error(typeof obj.detail==='string'?obj.detail:'Check your inputs.');
+ return obj
+}
+async function work(fn){
+ $('status').textContent='Processing locally…';
+ document.querySelectorAll('button,select,input').forEach(b=>b.disabled=true);
+ try{await fn();render();$('status').textContent=sampleMode?'Synthetic sample batch · Train on your own good parts before inspecting real images.':results.length?'Custom batch · Results are held in this tab.':'Model ready. Choose images to inspect.'}
+ catch(e){$('status').textContent=e.message}
+ finally{document.querySelectorAll('button,select,input').forEach(b=>b.disabled=false);for(let id of ['save','csv','json'])$(id).disabled=!results.length}
+}
+function render(){
+ $('model').textContent=(model.key==='demo'?'Demo · Steel washers':model.key==='saved'?'Saved model':'Custom model')+'  /  '+model.training+' training · '+model.calibration+' calibration';
+ const bad=results.filter(r=>r.review).length;
+ $('total').textContent=results.length;$('bad').textContent=bad;$('ok').textContent=results.length-bad;$('limit').textContent=(model.threshold*factor).toFixed(3);
+ $('views').style.display=results.length?'grid':'none';
+ const r=results[index];$('name').textContent=r?r.name:'Awaiting images';
+ $('verdict').textContent=r?(r.review?'Needs review':'Within limit'):'';
+ $('verdict').className=r?.review?'warn':'ok';
+ $('score').textContent=r?'Score '+r.score.toFixed(3)+'   ·   '+r.regions+' flagged regions':'';
+ if(r){$('raw').src=r.original;$('heat').src=r.overlay}else{$('raw').removeAttribute('src');$('heat').removeAttribute('src')}
+ const list=$('list');list.replaceChildren();
+ results.forEach((v,i)=>{
+ if($('filter').value!=='all'&&v.review!==($('filter').value==='review'))return;
+ const b=document.createElement('button');b.className='item'+(i===index?' active':'');
+ const img=new Image();img.src=v.original;img.alt='';
+ const n=document.createElement('span');n.textContent=v.name;
+ const s=document.createElement('b');s.className=v.review?'warn':'ok';s.textContent=(v.review?'Review ':'Pass ')+v.score.toFixed(2);
+ b.append(img,n,s);b.onclick=()=>{index=i;render()};list.append(b)
+ });if(!list.children.length)list.textContent='No matching images.'
+}
+function reset(){index=0;$('filter').value='all';$('factor').value=factor;$('mult').textContent=factor.toFixed(2)+'×'}
+function data(files){const d=new FormData();files.forEach(f=>d.append('files',f));return d}
+async function run(files,f){
+ const d=data(files);d.append('key',model.key);d.append('factor',f);
+ return api('/inspect',{method:'POST',body:d})
+}
+async function examples(){
+ const m=await api('/model');const rows=await api('/examples');
+ model={key:'demo',training:32,calibration:16,threshold:rows[0].threshold};results=rows;sampleMode=true;uploads=[];factor=1;reset()
+}
+$('examples').onclick=()=>work(examples);
+$('filter').onchange=()=>{let i=results.findIndex(r=>$('filter').value==='all'||r.review===($('filter').value==='review'));if(i>=0)index=i;render()};
+$('factor').oninput=e=>$('mult').textContent=Number(e.target.value).toFixed(2)+'×';
+$('apply').onclick=()=>work(async()=>{const f=Number($('factor').value);if(results.length)results=sampleMode?await api('/examples?factor='+f):await run(uploads,f);factor=f;reset()});
+function modal(title,body,pick=false){$('heading').textContent=title;$('body').textContent=body;$('pick').hidden=!pick;$('modal').showModal()}
+$('close').onclick=()=>$('modal').close();
+$('metrics').onclick=async()=>{const m=await api('/benchmark');modal('Synthetic benchmark','96 held-out washers · 48 defective\n\nImage AUROC   '+m.image_auroc.toFixed(4)+'\nMean residual baseline   '+m.mean_residual_auroc.toFixed(4)+'\nPatch AUROC   '+m.patch_auroc.toFixed(4)+'\nFalse alarms   '+m.false_positive+'\nMissed defects   '+m.false_negative+'\n\nFixed demo model at 1.00×. Real production performance remains unverified.')};
+$('train').onclick=()=>modal('Train a reference model','Choose 6–100 distinct images of accepted parts, up to 80 MB total. Use the same viewpoint and lighting. One third will be set aside for calibration.\n\nTraining replaces the current batch. This model is temporary and will reset on refresh.',true);
+$('pick').onclick=()=>{$('modal').close();training=true;$('files').click()};
+$('choose').onclick=()=>{training=false;$('files').click()};
+$('files').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';if(!files.length)return;work(async()=>{
+ if(training){model=await api('/train',{method:'POST',body:data(files)});uploads=[];results=[];factor=1}
+ else{results=await run(files,factor);uploads=files}
+ sampleMode=false;reset()
+})};
+function download(url,name){let a=document.createElement('a');a.href=url;a.download=name;a.click()}
+$('save').onclick=()=>download(results[index].overlay,'heatmap-'+(index+1)+'.png');
+function report(csv){
+ let rows=results.map(({original,overlay,...r})=>r);
+ let content=JSON.stringify({model:model.key==='demo'?'demo':'custom',factor,results:rows},null,2);
+ if(csv)content='image,score,threshold,review,regions\r\n'+rows.map(r=>['"'+r.name.replace(/^[\s=+@-]/,"' $&").replaceAll('"','""')+'"',r.score,r.threshold,r.review,r.regions].join(',')).join('\r\n');
+ const url=URL.createObjectURL(new Blob([content],{type:csv?'text/csv':'application/json'}));download(url,'inspection.'+(csv?'csv':'json'));setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+$('csv').onclick=()=>report(true);$('json').onclick=()=>report(false);
+work(async()=>{model=await api('/model');if(model.key==='saved'){sampleMode=false;reset()}else await examples()})
+</script></body></html>
