@@ -12,7 +12,7 @@ figure{margin:0;min-width:0}figcaption{font-size:12px;margin-bottom:8px;color:va
 </style></head><body>
 <header><div class="logo"><span class="mark"></span>Inspect<i>AI</i></div><nav><span class="tag">Local session</span><button id="examples">Load sample batch</button><button id="metrics">Benchmark</button></nav></header>
 <main><div class="top"><div><h1>Visual inspection</h1><small id="model"></small></div>
-<div class="actions"><button id="train">Train model</button><button class="primary" id="choose">Inspect images</button><input hidden multiple type="file" id="files" accept="image/png,image/jpeg,image/webp,image/bmp"></div></div>
+<div class="actions"><button id="train">Train model</button><button title="Up to 24 images, 80 MB total" class="primary" id="choose">Inspect images</button><input hidden multiple type="file" id="files" accept="image/png,image/jpeg,image/webp,image/bmp"></div></div>
 <div id="status" role="status"></div>
 <div class="stats"><div><small>Inspected</small><b id="total">0</b></div><div><small>Within limit</small><b class="ok" id="ok">0</b></div><div><small>Needs review</small><b class="warn" id="bad">0</b></div><div><small>Score limit</small><b id="limit">—</b></div></div>
 <div class="layout"><section class="panel"><div class="top"><h2 id="name">Select an image</h2><strong id="verdict"></strong></div>
@@ -35,7 +35,7 @@ async function api(url,options){
 async function work(fn){
  $('status').textContent='Processing locally…';
  document.querySelectorAll('button,select,input').forEach(b=>b.disabled=true);
- try{await fn();render();$('status').textContent=sampleMode?'Synthetic sample batch · Train on your own good parts before inspecting real images.':results.length?'Custom batch · Results are held in this tab.':'Model ready. Choose images to inspect.'}
+ try{await fn();render();$('status').textContent=sampleMode?'Synthetic sample batch · Train on your own good parts before inspecting real images.':results.length?'Uploaded batch · Results are held in this tab.':'Model ready. Choose images to inspect.'}
  catch(e){$('status').textContent=e.message}
  finally{document.querySelectorAll('button,select,input').forEach(b=>b.disabled=false);for(let id of ['save','csv','json'])$(id).disabled=!results.length}
 }
@@ -66,7 +66,7 @@ async function run(files,f){
  return api('/inspect',{method:'POST',body:d})
 }
 async function examples(){
- const m=await api('/model');const rows=await api('/examples');
+ const rows=await api('/examples');
  model={key:'demo',training:32,calibration:16,threshold:rows[0].threshold};results=rows;sampleMode=true;uploads=[];factor=1;reset()
 }
 $('examples').onclick=()=>work(examples);

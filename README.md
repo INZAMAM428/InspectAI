@@ -4,6 +4,10 @@
 
 Train on accepted parts, inspect a batch and see which regions differ from the reference. The local web app runs on a CPU without API keys. A synthetic washer batch opens automatically.
 
+| Synthetic scratch | Detector overlay |
+| --- | --- |
+| ![Scratched washer](examples/original.png) | ![Score overlay for the same washer](examples/overlay.png) |
+
 ## Run locally
 
 Use Python 3.12. On Windows, double-click **Start-Windows.cmd** and open **http://127.0.0.1:8000** when the server starts. The launcher creates a virtual environment in the project folder and installs the requirements.

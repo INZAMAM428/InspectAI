@@ -1,22 +1,49 @@
+"""End-to-end dashboard check against a running local server."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 from playwright.sync_api import sync_playwright
 from engine import sample
-for i in range(10): sample(i+400)[0].save(f'/tmp/{i}.png')
-with sync_playwright() as pw:
- b=pw.chromium.launch(headless=True)
- p=b.new_page(viewport={'width':1350,'height':950});p.on('pageerror',lambda e:print(e));p.set_default_timeout(20000)
- p.goto('http://127.0.0.1:8000');p.wait_for_selector('.item');print(p.locator('body').inner_text())
- p.screenshot(path='dashboard.png',full_page=True)
- p.locator('#metrics').click();p.locator('#close').click()
- p.locator('#train').click()
- with p.expect_file_chooser() as f:p.locator('#pick').click()
- f.value.set_files([f'/tmp/{i}.png' for i in range(8)])
- p.wait_for_function("document.querySelector('#model').textContent.includes('Custom')")
- with p.expect_file_chooser() as f:p.locator('#choose').click()
- f.value.set_files(['/tmp/8.png','/tmp/9.png']);p.wait_for_selector('.item')
- p.locator('#factor').press('ArrowRight');p.locator('#apply').click()
- p.wait_for_function("document.querySelector('#apply').disabled===false")
- for id in ['csv','json','save']:
-  with p.expect_download() as d:p.locator('#'+id).click()
-  print(d.value.suggested_filename)
- p.set_viewport_size({'width':375,'height':800});assert p.evaluate('document.body.scrollWidth') <= 375
- b.close()
+
+
+def exercise(page, folder):
+    files = []
+    for i in range(10):
+        path = Path(folder, f"{i}.png")
+        sample(i + 400)[0].save(path)
+        files.append(path)
+
+    page.goto("http://127.0.0.1:8000")
+    page.wait_for_selector(".item")
+    assert page.locator(".item").count() == 6
+    page.screenshot(path="dashboard.png", full_page=True)
+    page.locator("#metrics").click()
+    page.locator("#close").click()
+    page.locator("#train").click()
+    with page.expect_file_chooser() as chooser:
+        page.locator("#pick").click()
+    chooser.value.set_files(files[:8])
+    page.wait_for_function("document.querySelector('#model').textContent.includes('Custom')")
+    with page.expect_file_chooser() as chooser:
+        page.locator("#choose").click()
+    chooser.value.set_files(files[8:])
+    page.wait_for_selector(".item")
+    assert page.locator(".item").count() == 2
+    page.locator("#factor").press("ArrowRight")
+    page.locator("#apply").click()
+    page.wait_for_function("document.querySelector('#apply').disabled === false")
+    for control in ["csv", "json", "save"]:
+        with page.expect_download() as download:
+            page.locator("#" + control).click()
+        assert download.value.path().stat().st_size > 0
+    page.set_viewport_size({"width": 375, "height": 800})
+    assert page.evaluate("document.body.scrollWidth") <= 375
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw, TemporaryDirectory() as tmp:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            exercise(browser.new_page(viewport={"width": 1350, "height": 950}), tmp)
+        finally:
+            browser.close()

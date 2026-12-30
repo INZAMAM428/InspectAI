@@ -6,3 +6,4 @@ data/
 outputs/
 *.npz
 .DS_Store
+dashboard.png
